@@ -1,5 +1,21 @@
 # Changelog
 
+## [3.5.0](https://github.com/helalaou/AeroTizen/compare/launcher-v3.4.0...launcher-v3.5.0) (2026-11-30)
+
+
+### Features
+
+* **launcher:** add a clock position setting ([#373](https://github.com/helalaou/AeroTizen/issues/373)) ([f117b6e](https://github.com/helalaou/AeroTizen/commit/f117b6e4344ed4fe89a195eeb123cad717c5ba39))
+* **launcher:** add German translation ([#380](https://github.com/helalaou/AeroTizen/issues/380)) ([2b13373](https://github.com/helalaou/AeroTizen/commit/2b133736c987e625d2abb41748d2e7e35f06cc7c))
+* **launcher:** add opt-in Swiss German (gsw) translation ([#381](https://github.com/helalaou/AeroTizen/issues/381)) ([1f5daae](https://github.com/helalaou/AeroTizen/commit/1f5daaea1c85fcae86689404e5901c29947ee6ea))
+
+
+### Bug Fixes
+
+* **launcher:** add CANAL+ and france.tv app IDs ([#374](https://github.com/helalaou/AeroTizen/issues/374)) ([30f5299](https://github.com/helalaou/AeroTizen/commit/30f529982147fb4fb75c69a2a69552bc4fdc0fee))
+* **launcher:** Adjust "Mint" theme focus colors ([#370](https://github.com/helalaou/AeroTizen/issues/370)) ([5963af6](https://github.com/helalaou/AeroTizen/commit/5963af6606fc21cf16770b75ef1e0579d0058674))
+* **launcher:** show full square artwork for Luna, Workspace and Xbox ([#388](https://github.com/helalaou/AeroTizen/issues/388)) ([28967d9](https://github.com/helalaou/AeroTizen/commit/28967d90861c91611a2d6fc35bca13da77b3a6b4))
+
 ## [3.4.0](https://github.com/helalaou/AeroTizen/compare/launcher-v3.3.2...launcher-v3.4.0) (2026-11-23)
 
 
