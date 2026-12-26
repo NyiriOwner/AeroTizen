@@ -124,8 +124,11 @@ const openSettings = () => {
   return { clock, inputs, open, press, settings, unwatchBluetooth, walkDown };
 };
 
-test("moving through the sections draws no page again", () => {
-  const { clock, press } = openSettings();
+test("moving through the sections draws no page again, even after a setting has changed", async () => {
+  const { clock, press, settings } = openSettings();
+  await openCategory("appearance");
+  await act(() => settings.update({ performanceMode: true }));
+  press(KEY.BACK);
   // The clock page asks for its examples each time it is drawn.
   const drawClockPage = vi.spyOn(clock, "formatTime");
   const sections = ["section:apps", "section:wallpaper", "section:status", "section:weather"];

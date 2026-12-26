@@ -139,7 +139,12 @@ export const SettingsDrawer = ({ open, layout, panes }: SettingsDrawerProps) => 
         <div class={styles.scroll} data-settings-drawer="scroll" ref={categoryScroll}>
           <SettingsFocusIndicator container={categoryScroll} />
           {categories.map((category) => (
-            <SettingsPane key={category.id} id={category.id} current={category.id === state.category} open={open}>
+            <SettingsPane
+              key={category.id}
+              id={category.id}
+              current={state.expanded && category.id === state.category}
+              open={open}
+            >
               {panes[category.id]}
             </SettingsPane>
           ))}
