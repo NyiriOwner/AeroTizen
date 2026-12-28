@@ -1401,6 +1401,7 @@ export const onStart = () => {
     ownsPort = true;
     readSession();
     updateMode();
+    saveSession();
   });
   server.on("error", function (e?: { code?: string } | null) {
     if (e && e.code === "EADDRINUSE") {

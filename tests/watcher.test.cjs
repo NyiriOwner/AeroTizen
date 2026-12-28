@@ -688,6 +688,21 @@ test("a second instance started with the TV does not make the first one see a re
   assert.equal(first.launches.length, 1);
 });
 
+test("a service restarted early in a TV boot does not cover the open app when the port opens last", () => {
+  const { session } = restartWhileWatching();
+  const boot = { capability: "http-error", session, boot: "boot-2", listensLate: true };
+  const first = harness(boot);
+  first.api.onStart();
+  first.advance(1000);
+  first.api.onExit();
+  const h = harness(boot);
+  h.statuses.set(SELF, { running: true, visible: false });
+  h.statuses.set("AppA", { running: true, visible: true });
+  h.api.onStart();
+  h.advance(60000);
+  assert.equal(h.launches.length, 0);
+});
+
 test("Home returns on a TV that answers only the last storage request", () => {
   const { h } = restartWhileWatching({ answersLastStorageRequest: true });
   h.api.onStart();
