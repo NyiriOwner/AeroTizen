@@ -6,8 +6,12 @@ Use **Home** for favourites and **All apps** for the installed apps. Hold **OK**
 on a tile to move it or add it to or remove it from Home. aerotizen uses artwork
 from the TV. If artwork is unavailable, the tile shows the app icon and name.
 
-| All apps | Settings |
-| --- | --- |
+In **Settings**, press **Back** once to go back one step. To close Settings
+from a nested screen, tap **Back** twice quickly on the remote. Avoid holding
+the button on TVs that use a long press to exit aerotizen.
+
+| All apps                                   | Settings                                                        |
+| ------------------------------------------ | --------------------------------------------------------------- |
 | ![All apps grid](screenshots/all-apps.png) | ![Settings drawer open to Appearance](screenshots/settings.png) |
 
 These browser previews use sample data.
@@ -76,7 +80,8 @@ then select **Stremio** in Continue Watching.
 
 In **Settings → Apps → Continue Watching**, turn on **Cover art** to show portrait
 cards in Standard and Cinema. The launcher looks up Cinemeta posters for visible
-cards. A title without a poster keeps its source artwork inside the portrait card.
+cards. A title without a poster shows its source artwork whole, over a blurred copy
+that fills the portrait card.
 In Standard, portrait cards omit the title and progress below the artwork. The
 poster fills the full height of the original card.
 
