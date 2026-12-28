@@ -28,6 +28,18 @@ on, but the watcher no longer brings it back over other screens. The Home button
 Samsung Home, unless your TV already sends it to aerotizen. The service forgets this choice
 if the TV restarts it, until aerotizen is opened again.
 
+### Home return on older TVs
+
+The Watcher uses an experimental fallback automatically on non-Frame TVs
+with Tizen 5.0 or 5.5. It applies when automatic return is on and you open an
+app from aerotizen. The TV must report the app as visible and provide both a
+key sound signal and a change in the Samsung bar. The fallback waits while the
+on-screen keyboard is open.
+
+If aerotizen opens when you did not press Home, [turn off automatic return](#turn-off-automatic-return).
+Include your model, firmware, app, and remote key in a [TV report](tv-compatibility.md).
+This fallback is based on [measurements on a Tizen 5.5 TU7103](https://github.com/oghuzrustamli/samsung-tizen-home-launcher/blob/main/docs/FINDINGS.md).
+
 ## Native Home setup
 
 Install the CLI and launcher from the [Quick Start](../README.md#quick-start).
