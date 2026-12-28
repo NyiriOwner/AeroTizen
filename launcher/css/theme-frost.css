@@ -262,7 +262,17 @@ body[data-theme="frost"] [data-app-store-part="subtitle"] {
   --muted: #2b2f38;
 }
 
+body[data-theme="frost"] [data-continue-part="overlay"] {
+  --focus: #edf2ff;
+  --continue-progress-track: rgba(255, 255, 255, 0.3);
+}
+
 /* Jost has no Vietnamese letters, so whole words use one font that does. */
 body[data-theme="frost"]:lang(vi) {
   --font-ui: "Manrope", SamsungOne, Arial, sans-serif;
+}
+
+/* Tajawal has no Persian letters or digits, so whole words use one font that does. */
+body[data-theme="frost"]:lang(fa) {
+  --font-ui: "Jost", "Alexandria", SamsungOne, Arial, sans-serif;
 }
