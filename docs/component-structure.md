@@ -26,8 +26,8 @@ screens need the same behavior, rather than because they have a similar shape.
 | `status/Clock`                                                       | One time/date view with compact, vertical, horizontal, minimal and bold layouts | Shared time snapshot and formatter; no timer                                 |
 | `WeatherStatus`, `NetworkStatus`                                     | Render status data                                                              | Shared snapshots; no requests or DOM scraping                                |
 | `settings/SettingsRoot`                                              | Open/closed shell and lazy content lifetime                                     | Settings view state                                                          |
-| `SettingsContent`                                                    | Assemble sections and bind screen navigation                                    | Shared preferences and Settings inventory/actions                            |
-| `layout/SettingsDrawer`                                              | Category sidebar and active pane, shared by both themes                         | Drawer state and registered pane refs                                        |
+| `SettingsContent`                                                    | Assemble sections                                                               | Shared preferences and Settings inventory/actions                            |
+| `layout/SettingsDrawer`                                              | Category sidebar, active pane and screen navigation, shared by both themes      | Drawer state and registered pane refs                                        |
 | `SettingsCategory`, `SettingsHelp`                                   | Sidebar rows, update notice and remote help                                     | Explicit row props and translations                                          |
 | `SettingsFocusIndicator`                                             | Measure registered Settings controls and render the focus position              | Sidebar/content container refs                                               |
 | `AppearanceSettings`, `ClockSettings`, `InputSettings`               | Appearance/card choices, clock choices and Live TV/HDMI controls respectively   | Section-specific settings and named actions                                  |
@@ -127,6 +127,15 @@ in UI scopes; native editors retain browser repeat behaviour.
 Closing, hiding or replacing a scope cancels its pending input; releases never move
 to the newly exposed screen. Activation subscriptions cancel pending input before
 another key event, including Home's long-press timer.
+
+`bindSettingsBackHold` can close Settings only if the launcher receives a Back keydown
+and the key stays down for the shared long-press time. Some TVs send a short press
+on release or exit the app without delivering the hold.
+Two separate remote Back presses within 350 ms close Settings on the second release.
+If the TV consumes the first Back to dismiss its keyboard, IME_CANCEL allows 500 ms for the next Back press to account for keyboard dismissal latency.
+Keyboard Escape keeps its normal step-by-step behaviour on repeated presses.
+The listener is bound before the launcher keys and acts only while Settings is the front screen, because the
+first Back can replace the scope that received the press.
 
 `createLauncherInputScopes` adapts Fireplace and input playback, then receives the
 Settings and Home input scopes in that priority order. Screen-owned scopes keep
@@ -458,7 +467,7 @@ a device** stays at the top. **Manage** opens a paired device's actions; Back cl
 removal prompt, then the actions. Devices that share a name also show their address.
 
 Tizen cannot rename a remote device. Local names live in the `bluetoothNames`
-preference, keyed by upper-case MAC address, and appear only in AeroTizen.
+preference, keyed by upper-case MAC address, and appear only in aerotizen.
 Removing a device also deletes its name. The development preview supplies a sample
 adapter through `PlatformOverrides.bluetooth`; elsewhere a browser has no Bluetooth API
 and the pane says Bluetooth is unavailable.

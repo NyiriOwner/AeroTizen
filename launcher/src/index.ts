@@ -2,6 +2,7 @@ import releaseKey from "../../tools/launcher-release-public-key.pem?raw";
 import version from "../version.txt?raw";
 
 import { bindLauncherKeys } from "./app/bindLauncherKeys";
+import { bindSettingsBackHold } from "./app/bindSettingsBackHold";
 import { createLauncherApp } from "./app/createLauncherApp";
 import { createLauncherInputScopes } from "./app/createLauncherInputScopes";
 import { launcherRuntime as runtime } from "./app/initializeLauncherRuntime";
@@ -116,7 +117,10 @@ nativeNavigation.start();
 const clock =
   hotData?.clock ||
   createClockService({
-    platform: createClockPlatform(window, () => runtime.settings?.getSnapshot().numerals ?? "latn"),
+    platform: createClockPlatform(
+      window,
+      () => runtime.settings?.getSnapshot() ?? { language: "auto", numerals: "latn" },
+    ),
     now: () => Date.now(),
     timers: window,
   });
@@ -317,7 +321,18 @@ try {
     settings: app.settings,
     updateNotice,
   });
-  unbindKeys = bindLauncherKeys(document, runtime.config.KEY, inputScopes);
+  const unbindBackHold = bindSettingsBackHold({
+    document,
+    holdMs: runtime.config.LONG_PRESS_MS,
+    keys: runtime.config.KEY,
+    scopes: inputScopes,
+    settings: app.settings,
+  });
+  const unbindLauncherKeys = bindLauncherKeys(document, runtime.config.KEY, inputScopes);
+  unbindKeys = () => {
+    unbindBackHold();
+    unbindLauncherKeys();
+  };
   const stopBoot = hotData?.stopBoot ?? startLauncherBoot(window, runtime, window.AeroStartup);
   window.AeroHandover?.confirmStart();
   showFinishedUpdate();
