@@ -57,6 +57,7 @@ import { createLauncherInstaller } from "./services/launcherInstall/createLaunch
 import { mountSettings } from "./settings/index";
 import { appCatalog } from "./shared/apps/appCatalog";
 import { createRecordStorage } from "./shared/createRecordStorage";
+import { resolveLanguage } from "./shared/i18n/catalogues";
 import { confirmFinishedUpdate, readFinishedUpdate } from "./shared/storedLauncher";
 
 const createPlatform = <Platform>(create: () => Platform, override?: (platform: Platform) => Platform) => {
@@ -195,6 +196,11 @@ const weather =
     platform: createWeatherPlatform(window),
     settings,
     clock,
+    language: () =>
+      resolveLanguage(
+        settings.getSnapshot().language,
+        navigator.languages?.length ? navigator.languages : [navigator.language],
+      ),
     storage: {
       getItem: (key) => localStorage.getItem(key),
       setItem: (key, value) => localStorage.setItem(key, value),
