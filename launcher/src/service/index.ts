@@ -265,6 +265,7 @@ let bootUntil = 0;
 let bootDone = false;
 let bootHeld = false; // the boot fallback waits for the watched app to leave the screen
 let otherIds: string[] = []; // store IDs of the watched app, read until one of its IDs is visible
+let watchedAppId: string | null = null; // the app ID, while the app is followed by a store ID
 // Kept after the retry to suppress repeated launches until the launcher is seen.
 let bootRecovery: { readonly retryAt: number; finished: boolean } | null = null;
 let bootIdentity: BootIdentity | null = null;
@@ -357,6 +358,7 @@ function invalidate(reason: string) {
 // Call whenever state.watched changes: what we learned about the previous app doesn't carry over.
 function resetWatchedTiming() {
   otherIds = [];
+  watchedAppId = null;
   homeOverlay.reset();
   homeOverlayAvailable = null;
   state.watchHomeOverlay = false;
@@ -550,25 +552,79 @@ function appStatus(id: string, cb: (value: AppStatus | null, unavailable: boolea
   });
 }
 // Some TVs report an app as visible only under one of its store IDs. Reading those too notices
-// the app at once, also when Home is pressed right after it opens.
-function watchedStatus(id: string, cb: (value: AppStatus | null, visibleId: string) => void) {
-  const reading = !state.seen && Date.now() - state.watchAt < WATCH_COVER_GRACE_MS;
-  const ids = [id].concat(reading ? otherIds : []);
-  let left = ids.length;
-  let status: AppStatus | null = null;
-  let visibleId = id;
-  ids.forEach(function (candidate) {
-    appStatus(candidate, function (value) {
-      if (value && (candidate === id ? !status?.visible : value.visible)) {
-        status = value;
-        visibleId = candidate;
-      }
-      left -= 1;
-      if (!left) {
-        cb(status, visibleId);
-      }
+// the app at once, also when Home is pressed right after it opens. The app ID always comes first:
+// a store ID counts only while the app ID is known not to be visible. Returns a function that
+// cancels the open requests without calling back.
+function watchedStatus(id: string, cb: (value: AppStatus | null, visibleId: string) => void): () => void {
+  const aborts: (() => void)[] = [];
+  const candidates = !state.seen && Date.now() - state.watchAt < WATCH_COVER_GRACE_MS ? otherIds : [];
+  const appId = watchedAppId;
+  let left = candidates.length;
+  let own: AppStatus | null = null;
+  let ownHidden = false;
+  let other: { readonly id: string; readonly status: AppStatus } | null = null;
+  let finished = false;
+  function stop() {
+    finished = true;
+    aborts.forEach(function (abort) {
+      abort();
     });
+  }
+  function finish(status: AppStatus | null, visibleId: string) {
+    if (!finished) {
+      stop();
+      cb(status, visibleId);
+    }
+  }
+  function settle() {
+    if (!ownHidden) {
+      return;
+    }
+    if (other) {
+      finish(other.status, other.id);
+    } else if (!left) {
+      finish(own, id);
+    }
+  }
+  aborts.push(
+    appStatus(id, function (value, unavailable) {
+      if (value?.visible || (!value && !unavailable)) {
+        finish(value, id);
+        return;
+      }
+      own = value;
+      ownHidden = true;
+      if (!appId || !value) {
+        settle();
+        return;
+      }
+      // The store ID is hidden, but the app can still be on screen under its app ID.
+      aborts.push(
+        appStatus(appId, function (app, appUnavailable) {
+          if (app?.visible) {
+            finish(app, appId);
+          } else {
+            finish(app || appUnavailable ? value : null, id);
+          }
+        }),
+      );
+    }),
+  );
+  candidates.forEach(function (candidate) {
+    if (finished) {
+      return;
+    }
+    aborts.push(
+      appStatus(candidate, function (value) {
+        left -= 1;
+        if (value?.visible && !other) {
+          other = { id: candidate, status: value };
+        }
+        settle();
+      }),
+    );
   });
+  return stop;
 }
 // Requests go out MAX_PARALLEL_STATUS_REQUESTS at a time, each with its own timeout, so a scan
 // gets one request timeout per batch. Direct status checks keep the shorter SCAN_WATCHDOG_MS.
@@ -1096,7 +1152,9 @@ function tick() {
     const settling = now - state.hiddenSince < hiddenGrace() || now - state.watchAt < APP_GRACE_MS;
     if (state.watched) {
       const id = state.watched;
-      watchedStatus(id, function (watched, visibleId) {
+      // Each request has its own timeout. Several slow ones in a row can take longer than the watchdog.
+      clearTimeout(watchdog);
+      cancelScan = watchedStatus(id, function (watched, visibleId) {
         if (!valid() || state.watched !== id || !watched) {
           if (valid() && state.watched === id) {
             homeOverlay.reset();
@@ -1110,7 +1168,10 @@ function tick() {
           return;
         }
         if (watched.visible) {
-          state.watched = visibleId;
+          if (visibleId !== id) {
+            watchedAppId = visibleId === watchedAppId ? null : id;
+            state.watched = visibleId;
+          }
           state.seen = true;
           wakeUntil = 0;
           state.watchedHiddenSince = 0;

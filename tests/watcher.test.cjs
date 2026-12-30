@@ -1435,6 +1435,99 @@ test("Home returns from an app that is left at once and is visible only under an
   }
 });
 
+// Another TV type than the Frame opens the launcher at once, without the Art Mode checks.
+const watchWithStoreId = (apps) => {
+  const h = harness({ capability: false });
+  h.api.onStart();
+  h.advance(8000);
+  h.launches.length = 0;
+  h.statuses.set(SELF, { running: true, visible: false });
+  Object.entries(apps).forEach(([id, visible]) => h.statuses.set(id, { running: true, visible }));
+  return h;
+};
+
+test("an app that is visible under both IDs is followed by its app ID, whichever reply comes first", () => {
+  for (const first of ["AppA", "222"]) {
+    const h = watchWithStoreId({ AppA: true, 222: true });
+    const last = first === "AppA" ? "222" : "AppA";
+    h.hold(last);
+    h.control("/watch?id=AppA&other_ids=222");
+    h.advance(400);
+    const late = h.pendingRequest(last);
+    h.release(last);
+    if (late && !late.destroyed) h.respond(late);
+    h.advance(200);
+    assert.equal(h.state().watched, "AppA", first + " replied first");
+    h.statuses.set("222", { running: true, visible: false });
+    h.advance(5000);
+    assert.equal(h.launches.length, 0, "the app is still on screen");
+    h.statuses.set("AppA", { running: true, visible: false });
+    h.advance(3000);
+    assert.equal(h.launches.length, 1);
+  }
+});
+
+test("an app that is visible under its store ID first is not covered while its app ID is visible", () => {
+  const h = watchWithStoreId({ AppA: false, 222: true });
+  h.control("/watch?id=AppA&other_ids=222");
+  h.advance(600);
+  assert.equal(h.state().watched, "222");
+  h.statuses.set("AppA", { running: true, visible: true });
+  h.statuses.set("222", { running: true, visible: false });
+  h.advance(5000);
+  assert.equal(h.launches.length, 0, "the app is still on screen");
+  assert.equal(h.state().watched, "AppA");
+  h.statuses.set("AppA", { running: true, visible: false });
+  h.advance(3000);
+  assert.equal(h.launches.length, 1);
+});
+
+test("a store ID that never answers does not hide Home", () => {
+  const h = watchWithStoreId({ AppA: true, 222: false });
+  h.hold("222");
+  h.hold(SELF);
+  let answered = 0;
+  // Every status of the launcher takes 600 ms.
+  const advance = (ms) => {
+    for (let time = 0; time < ms; time += 100) {
+      h.advance(100);
+      h.requests
+        .filter((item) => item.options.path.endsWith("/" + SELF) && !item.replied && !item.destroyed)
+        .forEach((item) => {
+          item.waited = (item.waited || 0) + 100;
+          if (item.waited >= 600) {
+            answered += 1;
+            h.respond(item);
+          }
+        });
+    }
+  };
+  h.control("/watch?id=AppA&other_ids=222");
+  advance(3000);
+  assert.ok(answered > 0);
+  assert.equal(h.state().seen, true);
+  assert.ok(
+    h.requests.filter((item) => item.options.path.endsWith("/222")).every((item) => item.destroyed),
+    "the slow request is canceled",
+  );
+  h.statuses.set("AppA", { running: true, visible: false });
+  advance(15000);
+  assert.equal(h.launches.length, 1);
+});
+
+test("a store ID is not followed while the app ID gives no answer", () => {
+  const h = watchWithStoreId({ AppA: true, 222: true });
+  h.statuses.set("AppA", "error");
+  h.control("/watch?id=AppA&other_ids=222");
+  h.advance(1000);
+  assert.equal(h.state().watched, "AppA");
+  h.statuses.set("AppA", { running: true, visible: true });
+  h.advance(600);
+  h.statuses.set("222", { running: true, visible: false });
+  h.advance(5000);
+  assert.equal(h.launches.length, 0);
+});
+
 test("other IDs are read only until the app has had time to open, and belong to one app", () => {
   const h = harness({ capability: false });
   h.api.onStart();
