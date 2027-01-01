@@ -25,6 +25,8 @@ body[data-theme="retro"] {
   --header-tab-radius: 24px;
   --header-tab-plate-radius: 16px;
   --header-tab-plate-surface: var(--focus);
+  /* Centre the tab face and its 4px shadow together. */
+  --header-tab-padding: 5px 9px 9px 5px;
   --header-tab-plate-shadow: 4px 4px 0 var(--theme-tomato);
   --header-tab-plate-text: #1b1108;
 
@@ -51,7 +53,6 @@ body[data-theme="retro"] {
     0 0 0 4px var(--home-card-focus-gap), 4px 4px 0 3px var(--focus), 7px 7px 0 3px var(--theme-tomato),
     10px 10px 0 3px var(--theme-blue);
   --continue-focus-progress: var(--theme-tomato);
-  --continue-progress-thickness: 9px;
 
   --input-dock-surface: #1b1512;
   --input-dock-border: rgba(255, 236, 208, 0.2);
@@ -250,8 +251,9 @@ body[data-theme="retro"] [data-app-store-part="subtitle"] {
   --muted: #c9b59c;
 }
 
-/* Tajawal runs wide in bold, which cuts the date and leaves the city no room. */
-body[data-theme="retro"]:lang(ar) {
+/* Arabic script runs wide in bold, which cuts the date and leaves the city no room. */
+body[data-theme="retro"]:lang(ar),
+body[data-theme="retro"]:lang(fa) {
   --clock-date-weight: 400;
   --clock-time-weight: 500;
 }

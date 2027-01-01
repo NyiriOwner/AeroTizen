@@ -6,14 +6,15 @@ const { loadTypeScript } = require("./helpers/load_typescript.cjs");
 const { installSettings } = require("./helpers/settings.cjs");
 const { launcherConfig } = loadTypeScript("launcher/src/launcherConfig.ts");
 
-function runtime({ locale = "en-GB", time, intl = Intl, saved = {}, now } = {}) {
+function runtime({ locale = "en-GB", languages = [locale], language = "", time, intl = Intl, saved = {}, now } = {}) {
   const storage = new Map([["aerotizen.settings.v1", JSON.stringify(saved)]]);
   const A = { config: launcherConfig };
   const timers = [];
   const context = vm.createContext({
     window: {
       AeroTizen: A,
-      navigator: { languages: [locale], language: locale },
+      navigator: { languages, language: locale },
+      document: { documentElement: { lang: language } },
       Intl: intl,
       tizen: time ? { time } : undefined,
     },
@@ -44,6 +45,35 @@ test("new settings follow local UK, US, and German date and time conventions", (
     assert.equal(A.clock.formatDate(sample, A.settings.getSnapshot().dateFormat), date);
     assert.equal(A.clock.formatTime(sample, A.settings.getSnapshot().timeFormat), time);
   }
+});
+
+test("TV language sets regional defaults when the browser list only reports US English", () => {
+  const { A } = runtime({ locale: "nn-NO", languages: ["en-US"] });
+  assert.equal(A.settings.getSnapshot().tempUnit, "C");
+  assert.equal(A.settings.getSnapshot().timeFormat, "24");
+  assert.equal(A.clock.formatDate(sample, "short"), runtime({ locale: "nn-NO" }).A.clock.formatDate(sample, "short"));
+});
+
+test("dates are in Bokmål like the menus when the TV reports Nynorsk", () => {
+  // Seen on a 2025 The Frame (Tizen 10) with Norwegian menus.
+  const { A } = runtime({ locale: "nn-NO", languages: ["en-US"] });
+  const tuesday = new Date(2026, 9, 20);
+  assert.match(A.clock.formatDate(tuesday, "long"), /^tirsdag/i);
+  assert.equal(A.clock.formatDate(tuesday, "short"), runtime({ locale: "nb-NO" }).A.clock.formatDate(tuesday, "short"));
+});
+
+test("a browser without Nynorsk date support tries Bokmål before US English", () => {
+  const intl = {
+    DateTimeFormat: function (locales, options) {
+      return new Intl.DateTimeFormat(
+        locales.filter((locale) => locale !== "nn-NO"),
+        options,
+      );
+    },
+  };
+  const { A } = runtime({ locale: "nn-NO", languages: ["en-US"], intl });
+  assert.equal(A.clock.formatDate(sample, "short"), runtime({ locale: "nb-NO" }).A.clock.formatDate(sample, "short"));
+  assert.equal(A.settings.getSnapshot().timeFormat, "24");
 });
 
 test("Vietnamese short dates use a numeric month and long dates keep it in words", () => {
@@ -407,4 +437,24 @@ test("clock publication does not query view hosts and starts one shared timer", 
   unsubscribe();
   A.clock.tick();
   assert.equal(updates, 3);
+});
+
+test("the Language setting picks the clock locale on an en-AU TV", () => {
+  for (const [setting, locale] of [
+    ["auto", "en-AU"],
+    ["en-GB", "en-GB"],
+  ]) {
+    const locales = [];
+    const intl = {
+      DateTimeFormat: function (requested, options) {
+        locales.push(requested[0]);
+        return new Intl.DateTimeFormat(requested, options);
+      },
+    };
+    // The menus use en-GB in both cases.
+    const { A } = runtime({ locale: "en-AU", language: "en-GB", intl, saved: { language: setting } });
+    locales.length = 0;
+    A.clock.formatDate(sample, "short");
+    assert.deepEqual([...new Set(locales)], [locale], setting);
+  }
 });

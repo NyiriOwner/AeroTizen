@@ -6,8 +6,12 @@ Use **Home** for favourites and **All apps** for the installed apps. Hold **OK**
 on a tile to move it or add it to or remove it from Home. aerotizen uses artwork
 from the TV. If artwork is unavailable, the tile shows the app icon and name.
 
-| All apps | Settings |
-| --- | --- |
+In **Settings**, press **Back** once to go back one step. To close Settings
+from a nested screen, tap **Back** twice quickly on the remote. Avoid holding
+the button on TVs that use a long press to exit aerotizen.
+
+| All apps                                   | Settings                                                        |
+| ------------------------------------------ | --------------------------------------------------------------- |
 | ![All apps grid](screenshots/all-apps.png) | ![Settings drawer open to Appearance](screenshots/settings.png) |
 
 These browser previews use sample data.
@@ -27,6 +31,9 @@ These browser previews use sample data.
   wallpapers are off.
 - **Clock & status.** Choose **No time** or **No date** to hide either item.
   Use **Network indicator visibility** to show or hide Ethernet or Wi-Fi status.
+  Press OK on that icon on Home to see whether the TV has internet and its Wi-Fi signal.
+  **Speed test** then measures the download and upload speed with public servers and uses
+  up to about 95 MB. Turn on **Automatic speed test** to start it when the icon opens.
 - **Inputs.** Rename HDMI inputs and choose whether to show disconnected ports
   or Live TV.
 - **Bluetooth.** Pair controllers, headphones, keyboards and other devices, give them
@@ -75,8 +82,9 @@ then select **Stremio** in Continue Watching.
 ### Cover art
 
 In **Settings → Apps → Continue Watching**, turn on **Cover art** to show portrait
-cards in Standard and Cinema. The launcher looks up Cinemeta posters for visible
-cards. A title without a poster keeps its source artwork inside the portrait card.
+cards in Standard, Cinema and Diptych. The launcher looks up Cinemeta posters for
+visible cards. A title without a poster shows its source artwork whole, over a
+blurred copy that fills the portrait card.
 In Standard, portrait cards omit the title and progress below the artwork. The
 poster fills the full height of the original card.
 
@@ -108,4 +116,18 @@ and content ID for up to 30 days. A complete title search with no match uses the
 source app’s artwork for 24 hours before it can search again.
 
 YouTube and titles without a clear backdrop match use the source app's artwork.
-Separate backdrops are available in Cinema.
+Separate backdrops are available in Cinema and Diptych.
+
+## Diptych layout
+
+Select **Settings → Appearance → Launcher layout → Diptych** for a Home in two
+columns. The right column holds the pictures: Continue Watching first, then the
+apps at your app size, both running off the right edge. The programme in focus grows
+from the corner it shares with the apps, and the next ones move along to leave it
+room. The left column names what has the focus, with its details: a programme with its
+episode, app and progress, an app, or an input with its port and state. The inputs
+close that column at the bottom. The arrows move to the nearest item in their
+direction, Left from the first app reaches the inputs, and the opposite arrow goes
+back along the last moves. While a programme has the focus, its picture fills the
+background, as in Cinema. With a custom clock, the clock comes down into the left
+column and the header keeps its compact height.

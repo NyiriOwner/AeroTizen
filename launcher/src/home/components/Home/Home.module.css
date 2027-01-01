@@ -41,6 +41,13 @@
       will-change: auto;
     }
   }
+
+  /* Keep the mask's percentage height definite on Chromium 69 while flex-grow still fills the viewport. */
+  &[data-scroll-mode="offset"] {
+    .viewport {
+      height: 0;
+    }
+  }
 }
 
 .viewport {
@@ -97,11 +104,11 @@
 .rows {
   padding: var(--home-content-padding) var(--home-side-padding) 0;
   will-change: transform;
-  transform: translate3d(0, var(--home-offset), 0);
   transition: transform var(--motion-duration-viewport) cubic-bezier(0.2, 0.72, 0.25, 1);
 
   &[data-page="apps"],
-  &[data-docked="true"] {
+  &[data-docked="true"],
+  &[data-fill="true"] {
     height: 100%;
   }
 }
@@ -117,6 +124,10 @@
 
   &[data-page="apps"] {
     animation: appsReveal var(--motion-duration-page) ease-out both;
+  }
+
+  &[data-fill="true"] {
+    height: 100%;
   }
 
   &[data-docked="true"] {

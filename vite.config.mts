@@ -26,6 +26,7 @@ const SERVICE_ENTRIES = {
   "home-mode": "service/createHomeMode.ts",
   "home-store": "service/openHomeStore.ts",
   "ip-control": "service/createIpControl.ts",
+  "caller-check": "service/createCallerCheck.ts",
   artmode: "service/createArtMode.ts",
   index: "service/index.ts",
 } as const;
@@ -212,7 +213,8 @@ const previewModules: Plugin = {
       return;
     }
     const entry = previewEntries[path.resolve(path.dirname(importer), id)];
-    if (entry && entry !== importer) {
+    // Vite passes importers with forward slashes on Windows.
+    if (entry && entry !== path.resolve(importer)) {
       return entry;
     }
   },

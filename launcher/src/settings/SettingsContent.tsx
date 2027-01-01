@@ -1,10 +1,10 @@
-import { useMemo } from "preact/hooks";
+import { useEffect, useMemo, useState } from "preact/hooks";
 
+import type { HomeRoutingReceipt } from "../contracts/homeControl";
 import { useStore } from "../shared/hooks/useStore";
 import { isDateVisible } from "../shared/time/clockVisibility";
 
 import { useSettingsEnvironment } from "./hooks/useSettingsEnvironment";
-import { useSettingsNavigation } from "./hooks/useSettingsNavigation";
 import { SettingsDrawer } from "./layout/SettingsDrawer/SettingsDrawer";
 import { AboutSettings } from "./sections/AboutSettings/AboutSettings";
 import { AppearanceSettings } from "./sections/AppearanceSettings";
@@ -21,6 +21,24 @@ import { WeatherSettings } from "./sections/weather/WeatherSettings/WeatherSetti
 
 export const SettingsContent = ({ active, openedAt }: { active: boolean; openedAt: number }) => {
   const { settings: store, inventory, services, actions, view } = useSettingsEnvironment();
+  // Appearance and About share one Home mode read each time Settings opens.
+  const [homeControl, setHomeControl] = useState<HomeRoutingReceipt>();
+  useEffect(() => {
+    if (!active) {
+      setHomeControl(undefined);
+      return;
+    }
+    let current = true;
+    void services.readHomeControl().then((reply) => {
+      if (current && reply.status === "ok") {
+        setHomeControl(reply.homeControl);
+      }
+    });
+    return () => {
+      current = false;
+    };
+  }, [active, services]);
+  const nativeHome = homeControl?.mode === "native";
   const { colourPicker } = useStore(view);
   const settings = useStore(store);
   const { apps, inputs, continueSources, continueMessage } = useStore(inventory);
@@ -32,19 +50,6 @@ export const SettingsContent = ({ active, openedAt }: { active: boolean; openedA
       (!background.requiresWebGL || webGL !== false),
   );
   const locationLabel = settings.weatherLocation?.label || settings.weatherLocation?.name;
-  useSettingsNavigation(active, {
-    apps,
-    inputs,
-    continueSources,
-    continueMessage,
-    continueEnabled: settings.continueWatching,
-    animated,
-    locationLabel,
-    weatherEnabled: settings.showWeather,
-    timeEnabled: settings.showTime,
-    dateEnabled: isDateVisible(settings),
-    hdmiExceptionsEnabled: settings.hideDisconnectedHdmi,
-  });
   const homeApps = useMemo(
     () => (
       <HomeAppsSettings
@@ -62,8 +67,24 @@ export const SettingsContent = ({ active, openedAt }: { active: boolean; openedA
     <>
       <div hidden={Boolean(colourPicker)}>
         <SettingsDrawer
+          open={active}
+          layout={{
+            apps,
+            inputs,
+            continueSources,
+            continueMessage,
+            continueEnabled: settings.continueWatching,
+            animated,
+            locationLabel,
+            weatherEnabled: settings.showWeather,
+            timeEnabled: settings.showTime,
+            dateEnabled: isDateVisible(settings),
+            hdmiExceptionsEnabled: settings.hideDisconnectedHdmi,
+            homeLayout: settings.homeLayout,
+            nativeHome,
+          }}
           panes={{
-            appearance: <AppearanceSettings settings={settings} actions={actions} />,
+            appearance: <AppearanceSettings settings={settings} actions={actions} nativeHome={nativeHome} />,
             apps: (
               <>
                 {homeApps}
@@ -92,7 +113,7 @@ export const SettingsContent = ({ active, openedAt }: { active: boolean; openedA
             bluetooth: <BluetoothSettings active={active} />,
             language: <LanguageSettings language={settings.language} />,
             tv: <TvInfoSettings active={active} />,
-            about: <AboutSettings active={active} />,
+            about: <AboutSettings active={active} homeControl={homeControl} />,
           }}
         />
       </div>

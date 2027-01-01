@@ -19,6 +19,8 @@ export interface InstalledApp {
   readonly icon?: string;
   readonly id: string;
   readonly name: string;
+  // Confirmed to come from outside Samsung's store, so its name must not select a store app.
+  readonly sideloaded?: boolean;
   readonly storeId?: string;
 }
 export interface InputOption {
@@ -30,7 +32,7 @@ export interface ContinueSource {
   readonly id: string;
   readonly name: string;
   readonly status: string;
-  readonly storeId: string;
+  readonly storeIds: readonly string[];
   readonly supportsSeparateBackdrop?: boolean;
 }
 type BackgroundId = Extract<MessageKey, `scene.${string}`> extends `scene.${infer Id}` ? Id : never;
