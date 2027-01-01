@@ -54,6 +54,14 @@ test("TV language sets regional defaults when the browser list only reports US E
   assert.equal(A.clock.formatDate(sample, "short"), runtime({ locale: "nn-NO" }).A.clock.formatDate(sample, "short"));
 });
 
+test("dates are in Bokmål like the menus when the TV reports Nynorsk", () => {
+  // Seen on a 2025 The Frame (Tizen 10) with Norwegian menus.
+  const { A } = runtime({ locale: "nn-NO", languages: ["en-US"] });
+  const tuesday = new Date(2026, 9, 20);
+  assert.match(A.clock.formatDate(tuesday, "long"), /^tirsdag/i);
+  assert.equal(A.clock.formatDate(tuesday, "short"), runtime({ locale: "nb-NO" }).A.clock.formatDate(tuesday, "short"));
+});
+
 test("a browser without Nynorsk date support tries Bokmål before US English", () => {
   const intl = {
     DateTimeFormat: function (locales, options) {

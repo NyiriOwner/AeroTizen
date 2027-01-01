@@ -6,11 +6,11 @@ export const getSystemLocales = (navigator?: Pick<Navigator, "language" | "langu
       continue;
     }
     const locale = value.replace(/_/g, "-");
-    locales.add(locale);
-    // Chromium may lack Nynorsk date formats. Retain the region and try Bokmål before unrelated locales.
+    // Samsung TVs report nn-NO for Bokmål menus. Try Bokmål first so dates match the menus.
     if (/^(nn|no)(-|$)/i.test(locale)) {
       locales.add(locale.replace(/^[^-]+/, "nb"));
     }
+    locales.add(locale);
   }
   return [...locales];
 };
