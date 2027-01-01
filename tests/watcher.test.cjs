@@ -652,6 +652,28 @@ test("a Frame leaves an app alone when it hides for a moment", () => {
   }
 });
 
+test("a Frame leaves an app alone when it comes back under its app ID", () => {
+  for (const hidden of [50, 150]) {
+    const h = ready();
+    h.statuses.set("222", { running: true, visible: true });
+    h.control("/apps?ids=AppA,AppB");
+    h.control("/watch?id=AppA&other_ids=222");
+    h.advance(4500);
+    assert.equal(h.state().watched, "222");
+    h.statuses.set("222", { running: true, visible: false });
+    while (!h.artReplies.length) h.advance(10);
+    h.answerArt("off");
+    h.advance(hidden);
+    h.statuses.set("AppA", { running: true, visible: true });
+    for (let step = 0; step < 500; step += 1) {
+      h.advance(10);
+      if (h.artReplies.length) h.answerArt("off");
+    }
+    assert.equal(h.launches.length, 0, hidden + " ms");
+    assert.equal(h.state().watched, "AppA");
+  }
+});
+
 test("a late Art Mode reply after Home does not start the wait over", () => {
   const h = watchingOnFrame();
   h.statuses.set("AppA", { running: true, visible: false });
@@ -696,8 +718,11 @@ function askedDuring(h, run) {
 
 test("only apps with a process are asked for their status, until the TV lists a new one", () => {
   const contexts = [SELF + "#1", "native.a#2"];
-  const h = harness({ contexts, capability: false });
+  const h = harness({ contexts });
   h.api.onStart();
+  h.advance(0);
+  h.setArt("off");
+  h.statuses.set(SELF, { running: true, visible: true });
   h.advance(3000);
   h.statuses.set("AppA", { running: true, visible: false });
   h.control("/apps?ids=AppA,AppB,AppC");
@@ -954,6 +979,115 @@ test("a Frame asks about no other app while the watched app is on screen", () =>
   const asked = h.requests.slice(before).map((item) => item.options.path.split("/").pop());
   assert.ok(asked.filter((id) => id === "AppA").length >= 7, "checks the app about every 150 ms");
   assert.ok(asked.length <= 10, "sends " + asked.length + " requests");
+});
+
+test("a TV without Art Mode asks about no other app while the watched app is on screen", () => {
+  const h = harness({ contexts: [SELF + "#1", "native.b#2"], capability: false });
+  h.api.onStart();
+  h.advance(4000);
+  h.statuses.set("AppB", { running: true, visible: false });
+  h.control("/apps?ids=AppA,AppB,AppC");
+  h.advance(6000);
+  h.control("/watch?id=AppA");
+  h.statuses.set(SELF, { running: true, visible: false });
+  h.statuses.set("AppA", { running: true, visible: true });
+  h.advance(6000);
+  assert.equal(h.state().seen, true);
+  assert.deepEqual([...askedDuring(h, () => h.advance(70000))], ["AppA"]);
+});
+
+// Advances until the launcher opens and returns how long that took, in ms.
+function untilLaunch(h, longest = 10000) {
+  const from = h.now();
+  h.launches.length = 0;
+  while (!h.launches.length && h.now() - from < longest) {
+    h.advance(10);
+    while (h.artReplies.length) h.answerArt("off");
+  }
+  return h.launches.length ? h.now() - from : null;
+}
+
+test("Home pressed twice returns both times, also when Samsung Home starts an app meanwhile", () => {
+  for (const capability of [true, false]) {
+    for (const started of capability ? [null, 200, 700, 1200] : [null, 200]) {
+      for (const since of [2600, 4500]) {
+        const contexts = [SELF + "#1", "AppA#2"];
+        const h = harness({ contexts, capability, replyDelay: 13 });
+        h.api.onStart();
+        h.advance(0);
+        if (capability) h.setArt("off");
+        h.advance(4000);
+        h.statuses.set(SELF, { running: true, visible: true });
+        h.control("/apps?ids=AppA,AppB,AppC");
+        h.advance(6000);
+        h.control("/watch?id=AppA");
+        h.statuses.set(SELF, { running: true, visible: false });
+        h.statuses.set("AppA", { running: true, visible: true });
+        h.advance(30000);
+        h.statuses.set("AppA", { running: true, visible: false });
+        const name = `Frame ${capability}, app after ${started} ms, Home again after ${since} ms`;
+        assert.ok(untilLaunch(h), name);
+        h.control("/home");
+        if (started) {
+          h.advance(started);
+          h.statuses.set("AppB", { running: true, visible: false });
+          contexts.push("AppB#3");
+        }
+        h.advance(since - started);
+        h.statuses.set(SELF, { running: true, visible: false });
+        const after = untilLaunch(h);
+        assert.ok(after && after <= 900, name + ": " + after);
+      }
+    }
+  }
+});
+
+test("a TV without Art Mode does not wait for the process list", () => {
+  const contexts = [SELF + "#1"];
+  contexts.silent = true;
+  const h = harness({ contexts, capability: false });
+  h.api.onStart();
+  h.advance(4000);
+  h.control("/apps?ids=AppA,AppB");
+  h.advance(12000);
+  h.statuses.set(SELF, { running: true, visible: false });
+  const after = untilLaunch(h);
+  assert.ok(after && after <= 700, "opens after " + after + " ms");
+});
+
+test("an app that comes on screen in a process that was already there is left alone", () => {
+  const h = knowingRunningApps([SELF + "#1", "AppC#2"]);
+  h.statuses.set("AppC", { running: true, visible: true });
+  assert.equal(homeFromAppA(h).after, null);
+  assert.equal(h.state().watched, "AppC");
+});
+
+test("a Frame leaves an app alone when it continues under its store ID", () => {
+  const h = harness({ contexts: [SELF + "#1", "native.a#2"] });
+  h.api.onStart();
+  h.advance(0);
+  h.setArt("off");
+  h.statuses.set(SELF, { running: true, visible: true });
+  h.control("/apps?ids=AppA,222,AppB");
+  h.advance(6000);
+  h.control("/watch?id=AppA&other_ids=222");
+  h.statuses.set(SELF, { running: true, visible: false });
+  h.statuses.set("AppA", { running: true, visible: true });
+  h.advance(30000);
+  h.statuses.set("AppA", { running: true, visible: false });
+  h.statuses.set("222", { running: true, visible: true });
+  assert.equal(untilLaunch(h), null);
+  assert.equal(h.state().watched, "222");
+});
+
+test("an app opened just after the TV was turned on is followed before Art Mode reports off", () => {
+  const h = launcherOnFrame();
+  h.setArt("on");
+  h.advance(12000);
+  h.control("/watch?id=AppA");
+  h.setArt("off");
+  h.advance(1000);
+  assert.equal(h.state().watched, "AppA", "the launcher is still on screen while the app opens");
 });
 
 test("lifecycle starts once and exit cancels pending authorization", () => {
@@ -2507,7 +2641,7 @@ test("a slow app inventory is asked for a few statuses at a time", () => {
   ids.forEach((id) => h.statuses.set(id, { running: false, visible: false }));
   h.control("/apps?ids=" + ids.join(","));
   ids.forEach((id) => h.hold(id));
-  h.advance(8500);
+  h.advance(3000);
   h.control();
   assert.equal(h.launches.length, 1, "only the boot launch has happened");
   const statuses = () => h.requests.filter((item) => ids.some((id) => item.options.path.endsWith("/" + id)));
@@ -2676,7 +2810,7 @@ test("a scan is cancelled before busy is released and again when the state chang
     h.advance(50);
     sample();
   }
-  for (let i = 0; i < 160; i += 1) {
+  for (let i = 0; i < 100; i += 1) {
     h.advance(100);
     sample();
   }
