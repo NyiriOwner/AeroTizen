@@ -110,6 +110,11 @@
           "appId": "org.tizen.browser",
           "storeIds": ["3202010022079"],
           "preloaded": true
+        },
+        {
+          "appId": "org.tizen.next-browser",
+          "storeIds": ["3202406035883"],
+          "preloaded": true
         }
       ]
     },

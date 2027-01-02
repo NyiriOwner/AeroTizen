@@ -220,6 +220,8 @@ test("unknown IDs remain unknown and preloaded mappings do not use name aliases"
   assert.equal(A.catalog.preloadedStoreId("9Ur5IzDKqV.TizenYouTube"), "111299001912");
   assert.equal(A.catalog.preloadedStoreId("MCmYXNxgcu.DisneyPlus"), "3201901017640");
   assert.equal(A.catalog.preloadedStoreId("fjpfQryJuR.HBOMaxCTV"), "3202311033168");
+  // On a 2025 Frame (Tizen 10), :8001 reports Browser only under its store ID.
+  assert.equal(A.catalog.preloadedStoreId("org.tizen.next-browser"), "3202406035883");
 });
 
 test("preloaded Apple TV resolves artwork by its verified ID", () => {
