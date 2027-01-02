@@ -518,8 +518,12 @@ test("the packaged service loader keeps one listener and restores the live sessi
   assert.deepEqual(request().data, { name: "4.1.0", watched: "other" });
   assert.equal(listeners, 1);
   api.onExit();
-  // The interrupted-start marker must prevent another attempt, even with intact code.
+  // One interrupted start may be the TV turning off. After two, the marker must prevent another attempt.
   assert.ok(fs.existsSync(path.join(dir, "service-starting")));
+  api.onStart();
+  assert.equal(request().data.name, "4.2.0");
+  api.onExit();
+  assert.equal(JSON.parse(fs.readFileSync(record)).failed, false);
   api.onStart();
   assert.equal(request().data.name, "installed");
   assert.equal(JSON.parse(fs.readFileSync(record)).failed, true);

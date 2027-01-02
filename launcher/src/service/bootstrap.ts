@@ -22,6 +22,8 @@ const UNAVAILABLE = 503;
 const OK = 200;
 const STORE_TIMEOUT_MS = 5000;
 const START_CHECK_MS = 1000;
+// The TV can stop the service at any time, so one interrupted start is not enough to give up.
+const MAX_INTERRUPTED_STARTS = 2;
 let server: http.Server | undefined;
 let stop: (() => void) | undefined;
 
@@ -34,7 +36,16 @@ const loadUpdate = (root: string, stored: StoredLauncher) => {
   verifyService(folder, stored.version, info.version, releaseKey);
   // A crash during module evaluation must not loop at the next boot.
   const marker = folder + "service-starting";
-  fs.writeFileSync(marker, stored.version, { flag: "wx" });
+  let interrupted = 0;
+  try {
+    interrupted = fs.readFileSync(marker, "utf8").length;
+  } catch {
+    /* The last start finished. */
+  }
+  if (interrupted >= MAX_INTERRUPTED_STARTS) {
+    throw new Error("The stored service keeps stopping while it starts");
+  }
+  fs.writeFileSync(marker, "x".repeat(interrupted + 1));
   // eslint-disable-next-line @typescript-eslint/no-require-imports -- Only load the verified versioned module.
   const watcher = require(folder + "service/index.js") as typeof installed;
   if (typeof watcher.startHosted !== "function" || typeof watcher.onExit !== "function") {
