@@ -1,6 +1,7 @@
 import { House, X } from "lucide-preact";
 import type { ComponentChildren } from "preact";
 import { memo } from "preact/compat";
+import { useLayoutEffect, useRef } from "preact/hooks";
 
 import { Wordmark } from "../../../shared/components/Wordmark/Wordmark";
 import { useStore } from "../../../shared/hooks/useStore";
@@ -38,10 +39,19 @@ interface SettingsPaneProps {
   open: boolean;
 }
 
-// A page out of sight is drawn again when it is shown, not at every change of a setting or the app list.
+// Mount on first expansion and keep local state when returning to the sidebar.
 const SettingsPane = memo(
   ({ children, current, id }: SettingsPaneProps) => {
     const { panes } = useSettingsEnvironment();
+    const visited = useRef(false);
+    useLayoutEffect(() => {
+      if (current) {
+        visited.current = true;
+      }
+    }, [current]);
+    if (!current && !visited.current) {
+      return null;
+    }
     return (
       <section
         class={styles.pane}
@@ -59,7 +69,18 @@ const SettingsPane = memo(
       </section>
     );
   },
-  (previous, next) => previous.open === next.open && !(next.open && (previous.current || next.current)),
+  (previous, next) => {
+    if (previous.current || next.current) {
+      return false;
+    }
+    // Stop pending artwork on close. Resume only when Apps is visible again.
+    if (next.id === "apps") {
+      return !(previous.open && !next.open);
+    }
+    // Bluetooth and TV info watch the selected category even in the sidebar.
+    const watchesInSidebar = next.id === "bluetooth" || next.id === "tv";
+    return !watchesInSidebar || previous.open === next.open;
+  },
 );
 
 interface SettingsDrawerProps {
@@ -142,7 +163,7 @@ export const SettingsDrawer = ({ open, layout, panes }: SettingsDrawerProps) => 
             <SettingsPane
               key={category.id}
               id={category.id}
-              current={state.expanded && category.id === state.category}
+              current={open && state.expanded && category.id === state.category}
               open={open}
             >
               {panes[category.id]}

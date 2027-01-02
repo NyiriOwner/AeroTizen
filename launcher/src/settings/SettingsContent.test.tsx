@@ -60,11 +60,14 @@ const openSettings = (request?: () => Promise<unknown>) => {
     },
     timers: window,
   });
+  // The Status page formats clock examples each time it renders.
+  const drawClockPage = vi.spyOn(clock, "formatTime");
   const unwatchBluetooth = vi.fn();
   const headphones = { address: "02:00:00:00:00:01", connected: true, kind: "audio", name: "Headphones", paired: true };
   const inputs = createStore<{ sources: { editName: string; port: string; type: string }[] }>({ sources: [] });
   const runtime = {
-    apps: createStore({ all: [] }),
+    tizen: {},
+    apps: createStore({ all: [{ id: "demo", name: "Demo", icon: "/demo.png" }] }),
     bluetooth: {
       ...createStore({ adapter: "on", found: [], paired: [headphones], pairedLoaded: true }),
       watch: () => unwatchBluetooth,
@@ -123,16 +126,37 @@ const openSettings = (request?: () => Promise<unknown>) => {
       passed.push(setting);
     }
   };
-  return { clock, inputs, open, press, settings, unwatchBluetooth, walkDown };
+  return { drawClockPage, inputs, open, press, settings, unwatchBluetooth, walkDown };
 };
 
-test("moving through the sections draws no page again, even after a setting has changed", async () => {
-  const { clock, press, settings } = openSettings();
+test("Tab and Shift+Tab wrap within the active settings pane and sidebar", async () => {
+  openSettings();
+  const tab = (shiftKey = false) => {
+    const options = { key: "Tab", keyCode: 9, shiftKey, bubbles: true, cancelable: true };
+    const down = new KeyboardEvent("keydown", options);
+    void act(() => {
+      document.dispatchEvent(down);
+      document.dispatchEvent(new KeyboardEvent("keyup", options));
+    });
+    expect(down.defaultPrevented).toBe(true);
+  };
+  tab(true);
+  expect(focusedKey()).toBe("escape");
+  tab();
+  expect(focusedKey()).toBe("section:appearance");
+  await openCategory("appearance");
+  await click("automatic-return");
+  tab();
+  expect(focusedKey()).toBe("settings-close");
+  tab(true);
+  expect(focusedKey()).toBe("automatic-return");
+});
+
+test("opening Settings and moving through the sidebar defer Status until it is opened", async () => {
+  const { drawClockPage, press, settings } = openSettings();
   await openCategory("appearance");
   await act(() => settings.update({ performanceMode: true }));
   press(KEY.BACK);
-  // The clock page asks for its examples each time it is drawn.
-  const drawClockPage = vi.spyOn(clock, "formatTime");
   const sections = ["section:apps", "section:wallpaper", "section:status", "section:weather"];
   const passed = sections.map(() => {
     press(KEY.DOWN);
@@ -140,11 +164,13 @@ test("moving through the sections draws no page again, even after a setting has 
   });
   expect(passed).toEqual(sections);
   expect(drawClockPage).not.toHaveBeenCalled();
+  press(KEY.UP);
+  press(KEY.RIGHT);
+  expect(drawClockPage).toHaveBeenCalled();
 });
 
 test("a change draws only the page on the screen, and the others show it when they are opened", async () => {
-  const { clock, open, press, settings } = openSettings();
-  const drawClockPage = vi.spyOn(clock, "formatTime");
+  const { drawClockPage, open, press, settings } = openSettings();
   const networkShown = () => document.querySelector("[data-key=network-visibility]")?.getAttribute("aria-checked");
   await act(() => settings.update({ showNetwork: false }));
   expect(drawClockPage).not.toHaveBeenCalled();
@@ -152,11 +178,13 @@ test("a change draws only the page on the screen, and the others show it when th
   expect(networkShown()).toBe("false");
 
   press(KEY.BACK);
-  press(KEY.BACK);
   drawClockPage.mockClear();
+  press(KEY.BACK);
   await act(() => settings.update({ showNetwork: true }));
   expect(drawClockPage).not.toHaveBeenCalled();
   open();
+  expect(drawClockPage).not.toHaveBeenCalled();
+  press(KEY.RIGHT);
   expect(networkShown()).toBe("true");
 });
 
@@ -264,6 +292,20 @@ test.each([
   expect(focusedKey()).toBe("section:" + category);
 });
 
+test("pending app artwork stops on close and waits for Apps to reopen", async () => {
+  const { open, press } = openSettings();
+  const artwork = () => document.querySelector("[data-app-option] [data-app-artwork]");
+  await openCategory("apps");
+  expect(artwork()).not.toBeNull();
+  press(KEY.BACK);
+  press(KEY.BACK);
+  expect(artwork()).toBeNull();
+  open();
+  expect(artwork()).toBeNull();
+  press(KEY.RIGHT);
+  expect(artwork()).not.toBeNull();
+});
+
 test("closing Settings stops the page that was open", async () => {
   const { press, unwatchBluetooth } = openSettings();
   await openCategory("bluetooth");
@@ -287,4 +329,48 @@ test("holding Down passes the Inputs section after the list of inputs changed on
   expect(focusedKey()).toBe("section:sources");
   await hold();
   expect(focusedKey()).toBe("section:bluetooth");
+});
+
+test("an input row names its device and opens its settings to hide and restore it", async () => {
+  const { inputs, press, settings } = openSettings();
+  await act(() =>
+    inputs.set({
+      sources: [
+        { editName: "Sonos Beam", port: "HDMI 3", type: "HDMI" },
+        { editName: "No device", port: "HDMI 2", type: "HDMI" },
+      ],
+    }),
+  );
+  await openCategory("sources");
+  const row = (port: string) => document.querySelector(`[data-input-row="${port}"]`);
+  const heading = (port: string) => [
+    row(port)?.querySelector("[data-settings-heading-title]")?.textContent,
+    row(port)?.querySelector("[data-settings-heading-description]")?.textContent,
+  ];
+  const choice = (value: string) => document.querySelector(`[data-key="hdmi-visibility:3:${value}"]`);
+  expect(row("HDMI 3")?.closest("section:not([data-settings-field])")?.textContent).toMatch(/^Input management/);
+  expect(heading("HDMI 3")).toEqual(["HDMI 3", "Sonos Beam · Automatic"]);
+  expect(heading("HDMI 2")).toEqual(["HDMI 2", "Automatic"]);
+  expect(choice("hide")).toBeNull();
+  await click("input:HDMI 3");
+  expect(focusedKey()).toBe("name:HDMI 3");
+  expect(choice("auto")?.getAttribute("aria-pressed")).toBe("true");
+  await click("hdmi-visibility:3:hide");
+  expect(settings.getSnapshot().hdmiHidden["3"]).toBe(true);
+  expect(heading("HDMI 3")).toEqual(["HDMI 3", "Sonos Beam · Hidden"]);
+  await act(() => settings.update({ inputNames: { "HDMI 3": "Soundbar" } }));
+  expect(heading("HDMI 3")).toEqual(["HDMI 3", "Soundbar · Hidden"]);
+  await act(() => settings.update({ inputNames: {} }));
+  expect(heading("HDMI 3")).toEqual(["HDMI 3", "Sonos Beam · Hidden"]);
+  press(KEY.BACK);
+  expect(choice("hide")).toBeNull();
+  expect(focusedKey()).toBe("input:HDMI 3");
+  await click("input:HDMI 3");
+  await click("hdmi-visibility:3:auto");
+  expect(heading("HDMI 3")).toEqual(["HDMI 3", "Sonos Beam · Automatic"]);
+  await click("input:HDMI 2");
+  expect(choice("auto")).toBeNull();
+  press(KEY.BACK);
+  press(KEY.BACK);
+  expect(focusedKey()).toBe("section:sources");
 });
