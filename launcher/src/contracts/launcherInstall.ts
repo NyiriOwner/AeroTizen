@@ -13,7 +13,7 @@ export interface UpdateStorage {
 
 // What the TV needs to install an update itself.
 export interface LauncherInstallPlatform {
-  activateService(version: string | null): Promise<void>;
+  activateService(version: string | null, timeoutMs?: number): Promise<void>;
   decompress(gzip: Blob): Promise<ArrayBuffer>;
   digest(data: ArrayBuffer): Promise<ArrayBuffer>;
   download(url: string): Promise<ArrayBuffer>;

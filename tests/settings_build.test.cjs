@@ -422,14 +422,16 @@ test("the packaged service loader keeps one listener and restores the live sessi
     onExit() {},
     startHosted(stores, session) {
       let watched = session?.watched;
+      let leaving = session?.leaving;
       return {
-        snapshot: () => ({ watched }),
+        snapshot: () => ({ watched, leaving }),
         stop() {},
         ready: () => ready,
         handleRequest(req, res) {
           if (req.watch === "throw") throw new Error("candidate failed");
           if (req.watch) watched = req.watch;
-          res.end(JSON.stringify({ name, watched }));
+          if (req.url === "/leave") leaving = true;
+          res.end(JSON.stringify({ name, watched, leaving }));
         },
       };
     },
@@ -480,11 +482,12 @@ test("the packaged service loader keeps one listener and restores the live sessi
       application: { getAppInfo: () => ({ version: "4.0.0", installDate }) },
     },
   });
-  const request = (watch, update = false) => {
+  const request = (watch, url = "/") => {
     const reply = {};
     handle(
-      { url: update ? "/update/service" : "/", method: update ? "POST" : "GET", watch },
+      { url, method: url === "/update/service" ? "POST" : "GET", watch },
       {
+        once() {},
         writeHead(code) {
           reply.code = code;
         },
@@ -495,7 +498,7 @@ test("the packaged service loader keeps one listener and restores the live sessi
     );
     return reply;
   };
-  const sync = () => request(null, true);
+  const sync = () => request(null, "/update/service");
   const api = module.exports;
   api.onStart();
   request("app");
@@ -525,7 +528,10 @@ test("the packaged service loader keeps one listener and restores the live sessi
   assert.equal(request().data.name, "4.2.0");
   api.onExit();
   assert.equal(JSON.parse(fs.readFileSync(record)).failed, false);
+  installDate = undefined;
   api.onStart();
+  installDate = new Date(100);
+  confirm();
   assert.equal(request().data.name, "installed");
   assert.equal(JSON.parse(fs.readFileSync(record)).failed, true);
   api.onExit();
@@ -540,6 +546,19 @@ test("the packaged service loader keeps one listener and restores the live sessi
   confirm();
   assert.deepEqual(request().data, { name: "4.2.1", watched: "early" });
   api.onExit();
+  // A temporary installed Watcher does not make this a live install. A bad start must still roll back both.
+  stage("4.2.2", false);
+  installDate = undefined;
+  api.onStart();
+  const start = sync();
+  assert.equal(start.code, undefined);
+  installDate = new Date(100);
+  confirm();
+  confirm();
+  assert.equal(start.code, 503);
+  assert.equal(request().data.name, "installed");
+  assert.equal(JSON.parse(fs.readFileSync(record)).failed, true);
+  api.onExit();
   fs.rmSync(record);
   api.onStart();
   const tampered = stage("4.3.0", true);
@@ -552,10 +571,13 @@ test("the packaged service loader keeps one listener and restores the live sessi
   holdStorage = true;
   api.onStart();
   confirm();
-  assert.equal(request().data.name, "installed");
+  assert.deepEqual(request(null, "/leave").data, { name: "installed", leaving: true });
+  const delayed = sync();
+  assert.equal(delayed.code, undefined);
   answerStorage();
-  assert.equal(request().data.name, "4.4.0");
+  assert.deepEqual(request().data, { name: "4.4.0", leaving: true });
   confirm();
+  assert.deepEqual(delayed, { code: 200, data: { version: "4.4.0" } });
   assert.equal(JSON.parse(fs.readFileSync(record)).failed, false);
   api.onExit();
 });

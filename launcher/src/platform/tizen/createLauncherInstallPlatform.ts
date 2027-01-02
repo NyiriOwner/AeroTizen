@@ -76,12 +76,12 @@ export const createLauncherInstallPlatform = (
   }
   const page = host.location.href.split(/[?#]/)[0];
   return {
-    activateService: (version) =>
+    activateService: (version, timeoutMs = ACTIVATION_TIMEOUT_MS) =>
       new Promise<void>((resolve, reject) => {
         const request = new host.XMLHttpRequest();
         const fail = () => reject(new Error("The Watcher did not activate the requested version"));
         request.open("POST", "http://" + LOOPBACK_HOST + ":" + WATCHER_PORT + SERVICE_UPDATE_PATH);
-        request.timeout = ACTIVATION_TIMEOUT_MS;
+        request.timeout = timeoutMs;
         request.onload = () => {
           try {
             if (

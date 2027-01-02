@@ -905,6 +905,34 @@ test("a service that starts while Home control is blocked is ready without polli
   assert.equal(h.state().homeControl.mode, "blocked");
   assert.equal(h.state().heartbeats, 0);
   assert.equal(running.ready(), true);
+  const replacement = harness().api.startHosted([null, true], running.snapshot());
+  assert.equal(replacement.ready(), true);
+  replacement.stop();
+  running.stop();
+});
+
+test("a replacement cannot confirm a new Home routing failure", () => {
+  const h = harness({ capability: false });
+  const running = h.api.startHosted([null, false]);
+  h.servers.push({ handler: running.handleRequest });
+  h.control("/watch?id=AppA");
+  h.advance(300);
+  assert.equal(running.ready(), true);
+  const session = running.snapshot();
+  running.stop();
+  const next = harness({ capability: false });
+  const unreadable = {
+    exists: () => true,
+    getValue() {
+      throw new Error("storage read failed");
+    },
+    setValue() {},
+  };
+  const replacement = next.api.startHosted([unreadable, false], session);
+  next.advance(1000);
+  assert.equal(replacement.ready(), false);
+  assert.equal(replacement.snapshot().watched, "AppA");
+  replacement.stop();
 });
 
 test("a live replacement follows the open app and handles its return exactly once", () => {
@@ -1228,6 +1256,26 @@ test("an unresolved TV type still opens the launcher after the boot fallback", (
   assert.equal(h.state().guard.capability, "unknown");
   h.advance(20000);
   assert.equal(h.launches.length, 1, "no reclaim while the type is unknown");
+});
+
+test("a replacement while the TV type is unknown keeps the original boot deadline", () => {
+  const old = harness({ capability: "http-error" });
+  const first = old.api.startHosted([null, false]);
+  old.advance(1000);
+  const session = first.snapshot();
+  first.stop();
+  const next = harness({ capability: "http-error" });
+  next.advance(1000);
+  const running = next.api.startHosted([null, false], session);
+  next.advance(13999);
+  assert.equal(next.launches.length, 0);
+  next.advance(1);
+  assert.equal(next.launches.length, 1);
+  old.advance(20000);
+  next.advance(20000);
+  assert.equal(old.launches.length, 0);
+  assert.equal(next.launches.length, 1);
+  running.stop();
 });
 
 function openedBeforeDetection(capability = "http-error") {

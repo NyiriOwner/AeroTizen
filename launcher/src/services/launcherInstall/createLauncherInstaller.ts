@@ -10,6 +10,8 @@ const RELEASES = "https://github.com/helalaou/aerotizen/releases/download/launch
 const MANIFEST_SCHEMA = 1;
 const COMPUTER_PARTS: readonly LauncherComputerPart[] = ["permissions", "service"];
 const START_PAGE = "index.html";
+// Allow for late private storage, ten one-second app info retries and the Watcher readiness check.
+const BOOT_ACTIVATION_TIMEOUT_MS = 30_000;
 const SHA256 = /^[0-9a-f]{64}$/;
 
 const toHex = (buffer: ArrayBuffer) =>
@@ -44,7 +46,7 @@ export const createLauncherInstaller = (
     const expected = storedAtStartup.failed ? null : storedAtStartup.version;
     starting = platform
       .waitForService()
-      .then(() => platform.activateService(expected))
+      .then(() => platform.activateService(expected, BOOT_ACTIVATION_TIMEOUT_MS))
       .then(
         () => {
           if (platform.readStored()?.version === storedAtStartup.version) {

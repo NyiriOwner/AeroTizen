@@ -35,6 +35,11 @@ type ServiceTimer = ReturnType<typeof setTimeout>;
 type ApiReply = Readonly<Record<string, unknown>>;
 type TvCapability = "unknown" | "frame" | "non-frame" | "not-advertised";
 
+interface BootSchedule {
+  readonly fallbackAt: number;
+  readonly launchAt: number;
+}
+
 interface AppStatus {
   readonly running: boolean;
   readonly visible: boolean;
@@ -269,8 +274,7 @@ let scanNumber = 0;
 let abortScan: (() => void) | null = null;
 let cancelGuardScan: (() => void) | null = null;
 let pending: LaunchCandidate | null = null;
-let bootUntil = 0;
-let bootDone = false;
+let bootSchedule: BootSchedule | undefined;
 let bootHeld = false; // the boot fallback waits for the watched app to leave the screen
 let otherIds: string[] = []; // store IDs of the watched app, read until one of its IDs is visible
 let watchedAppId: string | null = null; // the app ID, while the app is followed by a store ID
@@ -470,16 +474,17 @@ function saveSession() {
 }
 // The TV can end this service while an app is open and start it again. Carry on from there: the
 // launcher must not open over that app as it does when the TV turns on.
-function resumeSession() {
+function resumeSession(keepBoot: boolean) {
   if (!savedSession || !homeReady || !watcherEnabled()) {
     return;
   }
   const saved = savedSession;
   savedSession = null;
-  bootDone = true;
-  bootUntil = 0;
-  clearTimeout(bootFallback);
-  clearTimeout(bootTimer);
+  if (!keepBoot) {
+    bootSchedule = undefined;
+    clearTimeout(bootFallback);
+    clearTimeout(bootTimer);
+  }
   if (!state.apps.length) {
     state.apps = saved.apps.slice();
   }
@@ -861,13 +866,13 @@ function commitLaunch(why: string) {
 // anyway: a TV that boots to Samsung Home is worse than a rare Art interruption. Neither may
 // cover an app the launcher has opened, so the fallback is held until that app leaves the screen.
 function bootLaunch() {
-  if (bootDone || !watcherEnabled() || state.leaving) {
+  if (!bootSchedule || bootTimer !== undefined || !watcherEnabled() || state.leaving) {
     return;
   }
-  bootDone = true;
   clearTimeout(bootFallback);
   bootTimer = setTimeout(
     function () {
+      bootSchedule = undefined;
       if (!watcherEnabled() || state.leaving) {
         return;
       }
@@ -881,7 +886,7 @@ function bootLaunch() {
         launchSelf("boot");
       }
     },
-    Math.max(0, bootUntil - Date.now()),
+    Math.max(0, bootSchedule.launchAt - Date.now()),
   );
 }
 function permitted() {
@@ -1099,7 +1104,13 @@ function tick() {
   if (!state.automaticReturn && watcherEnabled()) {
     noticeWake(sinceLastTick);
   }
-  if (!watcherEnabled() || state.leaving || busy || pending || (Date.now() < bootUntil && !state.watched)) {
+  if (
+    !watcherEnabled() ||
+    state.leaving ||
+    busy ||
+    pending ||
+    (bootSchedule && Date.now() < bootSchedule.launchAt && !state.watched)
+  ) {
     return;
   }
   // Follow an opened app even before the TV type or Art status is known, so Home pressed meanwhile is noticed.
@@ -1368,7 +1379,7 @@ function discoverCapability() {
     }
   });
 }
-function updateMode() {
+function updateMode(pendingBoot?: BootSchedule) {
   diagnostics.record("service.mode", { mode: homeMode.read().mode });
   invalidate("Home routing mode changed");
   resetTracking();
@@ -1385,14 +1396,15 @@ function updateMode() {
   capabilityRetry = undefined;
   bootFallback = undefined;
   bootTimer = undefined;
+  bootSchedule = undefined;
   if (!started || !watcherEnabled()) {
     return;
   }
-  bootUntil = Date.now() + BOOT_DELAY_MS;
-  bootDone = false;
+  const now = Date.now();
+  bootSchedule = pendingBoot ?? { launchAt: now + BOOT_DELAY_MS, fallbackAt: now + BOOT_FALLBACK_MS };
   interval = setInterval(tick, WATCHER_POLL_INTERVAL_MS);
-  bootFallback = setTimeout(bootLaunch, BOOT_FALLBACK_MS);
-  resumeSession();
+  bootFallback = setTimeout(bootLaunch, Math.max(0, bootSchedule.fallbackAt - now));
+  resumeSession(!!pendingBoot);
   discoverCapability();
 }
 let callerCheck: ReturnType<typeof callerCheckFactory> | null = null;
@@ -1694,8 +1706,11 @@ function handleRequest(req: IncomingMessage, res: ServerResponse) {
 // A hosted Watcher borrows the installed listener. Transfer the live session in memory,
 // including alternate app IDs that are absent from the durable restart record.
 interface LiveSession extends WatchSession {
+  readonly homeBlocked: boolean;
   readonly lastLaunch: number;
   readonly otherIds: readonly string[];
+  readonly pendingBoot?: BootSchedule;
+  readonly restoreFromStorage: boolean;
   readonly watchedAppId: string | null;
 }
 
@@ -1712,11 +1727,14 @@ export const startHosted = (stores: Parameters<Parameters<typeof storeFactory>[1
   readSession();
   if (session) {
     handedOff = false;
-    savedSession = session;
+    // A storage timeout alone must not replace the real restart record with an empty session.
+    if (!session.restoreFromStorage) {
+      savedSession = session;
+    }
     state.apps = session.apps.slice();
     state.lastLaunch = session.lastLaunch;
   }
-  updateMode();
+  updateMode(session?.pendingBoot);
   if (session && watcherEnabled()) {
     otherIds = session.otherIds.slice();
     watchedAppId = session.watchedAppId;
@@ -1724,8 +1742,17 @@ export const startHosted = (stores: Parameters<Parameters<typeof storeFactory>[1
   saveSession();
   return {
     handleRequest,
-    // Only Watcher mode polls, and it must complete a tick before confirmation.
-    ready: () => homeReady && ownsPort && (homeMode.read().mode !== "watcher" || state.heartbeats > initialHeartbeats),
+    ready: () => {
+      if (!homeReady || !ownsPort) {
+        return false;
+      }
+      const mode = homeMode.read().mode;
+      if (mode === "blocked") {
+        // An existing block is independent of the update. A new one must roll back.
+        return !session || session.homeBlocked;
+      }
+      return mode !== "watcher" || state.heartbeats > initialHeartbeats;
+    },
     snapshot: (): LiveSession => ({
       apps: state.apps.slice(),
       automaticReturn: state.automaticReturn,
@@ -1735,8 +1762,13 @@ export const startHosted = (stores: Parameters<Parameters<typeof storeFactory>[1
       watched: state.watched,
       watchHomeOverlay: state.watchHomeOverlay,
       otherIds: otherIds.slice(),
+      pendingBoot: bootSchedule,
+      restoreFromStorage: failed && !storage && !handedOff,
       watchedAppId,
       lastLaunch: state.lastLaunch,
+      // A blocked replacement never resumed the app. Keep it available for rollback.
+      ...(session && savedSession === session && !handedOff ? session : {}),
+      homeBlocked: homeMode.read().mode === "blocked",
     }),
     stop: onExit,
   };
