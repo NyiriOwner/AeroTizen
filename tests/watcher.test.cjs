@@ -897,6 +897,16 @@ test("the boot visibility retry leaves a visible app or standby alone", () => {
   }
 });
 
+test("a service that starts while Home control is blocked is ready without polling", () => {
+  const h = harness({ capability: false });
+  const running = h.api.startHosted([null, true]);
+  h.servers.push({ handler: running.handleRequest });
+  h.advance(5000);
+  assert.equal(h.state().homeControl.mode, "blocked");
+  assert.equal(h.state().heartbeats, 0);
+  assert.equal(running.ready(), true);
+});
+
 test("a live replacement follows the open app and handles its return exactly once", () => {
   function start(session) {
     const h = harness({ capability: false });

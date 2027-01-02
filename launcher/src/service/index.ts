@@ -1724,11 +1724,8 @@ export const startHosted = (stores: Parameters<Parameters<typeof storeFactory>[1
   saveSession();
   return {
     handleRequest,
-    // Native Home does not poll. Watcher mode must complete a tick before confirmation.
-    ready: () =>
-      homeReady &&
-      ownsPort &&
-      (homeMode.read().mode === "native" || (watcherEnabled() && state.heartbeats > initialHeartbeats)),
+    // Only Watcher mode polls, and it must complete a tick before confirmation.
+    ready: () => homeReady && ownsPort && (homeMode.read().mode !== "watcher" || state.heartbeats > initialHeartbeats),
     snapshot: (): LiveSession => ({
       apps: state.apps.slice(),
       automaticReturn: state.automaticReturn,
