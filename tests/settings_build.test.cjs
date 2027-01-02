@@ -436,6 +436,8 @@ test("the packaged service loader keeps one listener and restores the live sessi
   });
   let handle;
   let confirm;
+  let holdStorage = false;
+  let answerStorage;
   let listeners = 0;
   const modules = {
     "./index": watcher("installed", true),
@@ -470,7 +472,8 @@ test("the packaged service loader keeps one listener and restores the live sessi
     tizen: {
       filesystem: {
         resolve(path, done) {
-          done({ toURI: () => require("node:url").pathToFileURL(folder).href });
+          answerStorage = () => done({ toURI: () => require("node:url").pathToFileURL(folder).href });
+          if (!holdStorage) answerStorage();
         },
       },
       application: { getAppInfo: () => ({ version: "4.0.0", installDate: new Date(100) }) },
@@ -524,5 +527,16 @@ test("the packaged service loader keeps one listener and restores the live sessi
   fs.appendFileSync(path.join(tampered, "service/index.js"), " ");
   assert.equal(sync().code, 503);
   assert.equal(request().data.name, "installed");
+  api.onExit();
+  // Storage that answers after the timeout must still load the update.
+  stage("4.4.0", true);
+  holdStorage = true;
+  api.onStart();
+  confirm();
+  assert.equal(request().data.name, "installed");
+  answerStorage();
+  assert.equal(request().data.name, "4.4.0");
+  confirm();
+  assert.equal(JSON.parse(fs.readFileSync(record)).failed, false);
   api.onExit();
 });

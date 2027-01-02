@@ -204,10 +204,12 @@ export const onStart = () => {
   });
   listener.on("listening", () => {
     const ready = (...stores: Stores) => {
-      if (server !== listener || host) {
+      if (server !== listener) {
         return;
       }
       clearTimeout(timeout);
+      // Private storage can answer after the timeout on a slow start.
+      host?.stop();
       host = createHost(stores);
       stop = host.stop;
     };
