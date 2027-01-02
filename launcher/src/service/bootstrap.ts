@@ -24,12 +24,23 @@ const STORE_TIMEOUT_MS = 5000;
 const START_CHECK_MS = 1000;
 // The TV can stop the service at any time, so one interrupted start is not enough to give up.
 const MAX_INTERRUPTED_STARTS = 2;
+const APP_INFO_RETRIES = 10;
+const APP_INFO_RETRY_MS = 1000;
 let server: http.Server | undefined;
 let stop: (() => void) | undefined;
 
-const loadUpdate = (root: string, stored: StoredLauncher) => {
-  const info = tizen.application.getAppInfo(LAUNCHER_APP_ID);
-  if (Number(info.installDate) !== stored.installedAt || !isVersion(info.version)) {
+// Null when the TV doesn't say, which can happen while it starts up.
+const readInstalled = () => {
+  try {
+    const info = tizen.application.getAppInfo(LAUNCHER_APP_ID);
+    return Number(info.installDate) > 0 && isVersion(info.version) ? info : null;
+  } catch {
+    return null;
+  }
+};
+
+const loadUpdate = (root: string, stored: StoredLauncher, info: NonNullable<ReturnType<typeof readInstalled>>) => {
+  if (Number(info.installDate) !== stored.installedAt) {
     throw new Error("The installed launcher has changed");
   }
   const folder = root + "/launcher/" + stored.version + "/";
@@ -64,6 +75,8 @@ const createHost = (stores: Stores) => {
   let checking: ReturnType<typeof setTimeout> | undefined;
   let cancelStart: (() => void) | undefined;
   let waiting: ((ok: boolean) => void) | undefined;
+  let retry: ReturnType<typeof setTimeout> | undefined;
+  let retries = 0;
 
   // Only the private record selects code. The HTTP caller cannot supply a version or a path.
   const sync = (done: (ok: boolean) => void) => {
@@ -87,6 +100,21 @@ const createHost = (stores: Stores) => {
       done(true);
       return;
     }
+    const info = stored && readInstalled();
+    if (stored && !info) {
+      // Keep the update. At startup the installed Watcher runs until the TV answers.
+      if (!active) {
+        active = installed.startHosted(stores);
+        retries = APP_INFO_RETRIES;
+      }
+      clearTimeout(retry);
+      if (retries > 0) {
+        retries--;
+        retry = setTimeout(() => sync(() => {}), APP_INFO_RETRY_MS);
+      }
+      done(false);
+      return;
+    }
     const previous = current;
     const session = active?.snapshot();
     const reject = () => {
@@ -108,7 +136,7 @@ const createHost = (stores: Stores) => {
       if (stored && !root) {
         throw new Error("Private storage unavailable");
       }
-      const update = stored && root ? loadUpdate(root, stored) : null;
+      const update = stored && info && root ? loadUpdate(root, stored, info) : null;
       const next = update?.watcher ?? installed;
       active?.stop();
       active = undefined;
@@ -186,6 +214,7 @@ const createHost = (stores: Stores) => {
       }
     },
     stop() {
+      clearTimeout(retry);
       clearTimeout(checking);
       checking = undefined;
       cancelStart = undefined;

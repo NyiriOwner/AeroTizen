@@ -437,6 +437,7 @@ test("the packaged service loader keeps one listener and restores the live sessi
   let handle;
   let confirm;
   let holdStorage = false;
+  let installDate = new Date(100);
   let answerStorage;
   let listeners = 0;
   const modules = {
@@ -476,7 +477,7 @@ test("the packaged service loader keeps one listener and restores the live sessi
           if (!holdStorage) answerStorage();
         },
       },
-      application: { getAppInfo: () => ({ version: "4.0.0", installDate: new Date(100) }) },
+      application: { getAppInfo: () => ({ version: "4.0.0", installDate }) },
     },
   });
   const request = (watch, update = false) => {
@@ -527,6 +528,20 @@ test("the packaged service loader keeps one listener and restores the live sessi
   api.onStart();
   assert.equal(request().data.name, "installed");
   assert.equal(JSON.parse(fs.readFileSync(record)).failed, true);
+  api.onExit();
+  // The TV may not know the installation date yet while it starts up.
+  stage("4.2.1", true);
+  installDate = undefined;
+  api.onStart();
+  assert.equal(request("early").data.name, "installed");
+  assert.equal(JSON.parse(fs.readFileSync(record)).failed, false);
+  installDate = new Date(100);
+  confirm();
+  confirm();
+  assert.deepEqual(request().data, { name: "4.2.1", watched: "early" });
+  api.onExit();
+  fs.rmSync(record);
+  api.onStart();
   const tampered = stage("4.3.0", true);
   fs.appendFileSync(path.join(tampered, "service/index.js"), " ");
   assert.equal(sync().code, 503);
